@@ -1,3 +1,4 @@
+#Milestone 1: Install ollama and pypdf packages
 import ollama
 response = ollama.chat(
     model="llama3.2",

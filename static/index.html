@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat with your documents</title>
+<style>
+:root { --navy: #071A3D; --cobalt: #174EA6; --teal: #16A6B6; --mint: #73D9C2; --ice: #E5FFF5; }
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: var(--ice); background: var(--navy); }
+
+.bg { position: fixed; inset: 0; z-index: -1; transition: opacity 2s ease; }
+.bg-a { background: radial-gradient(circle at 85% 95%, var(--teal) 0%, transparent 55%),
+                    linear-gradient(165deg, var(--navy) 0%, var(--cobalt) 70%, var(--teal) 130%); }
+.bg-b { opacity: 0; background: radial-gradient(circle at 80% 100%, var(--mint) 0%, transparent 50%),
+                    radial-gradient(circle at 0% 60%, var(--teal) 0%, transparent 45%),
+                    linear-gradient(200deg, var(--navy) 0%, var(--cobalt) 80%); }
+body.chat-mode .bg-b { opacity: 1; }
+
+main { max-width: 760px; margin: 0 auto; padding: 0 1.5rem; }
+.view { display: none; min-height: 100vh; }
+.view.on { display: block; animation: fade 1.2s ease both; }
+#start.on { display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+            text-align: center; padding-top: 8vh; }
+
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
+@keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+.float { animation: float 6s ease-in-out infinite; }
+h1 { font-weight: 500; font-size: clamp(2.2rem, 6vw, 3.6rem); letter-spacing: -0.02em; margin: 0 0 .9rem; }
+.sub { color: var(--mint); margin: 0; font-weight: 300; font-size: 1.1rem; }
+.lead { max-width: 540px; margin: 0 0 .8rem; font-size: 1.15rem; font-weight: 300; line-height: 1.5; }
+.how { max-width: 540px; margin: 0 0 2.4rem; color: var(--mint); font-size: .98rem; font-weight: 300; line-height: 1.5; }
+
+.upload { display: inline-block; cursor: pointer; padding: 1.1rem 3.2rem; border-radius: 999px; font-size: 1.1rem;
+  background: rgba(229, 255, 245, .14); border: 1px solid rgba(229, 255, 245, .55);
+  backdrop-filter: blur(10px); transition: background .3s, transform .3s; }
+.upload:hover { background: rgba(229, 255, 245, .26); transform: translateY(-2px); }
+.or { color: rgba(229, 255, 245, .6); margin: 1.6rem 0 1rem; font-weight: 300; }
+
+/* Light text boxes so typed text is easy to read */
+.row, .box { display: flex; align-items: center; width: 100%; max-width: 580px; }
+.row { gap: .6rem; }
+.row input { flex: 1; min-width: 0; font: inherit; padding: .95rem 1.4rem; border: 0; outline: 0;
+  border-radius: 999px; background: var(--ice); color: var(--navy); }
+.row input::placeholder, .box input::placeholder { color: #5d7c8e; }
+.row input:focus { box-shadow: 0 0 0 3px rgba(115, 217, 194, .6); }
+.box { background: var(--ice); border-radius: 999px; padding: .35rem; }
+.box:focus-within { box-shadow: 0 0 0 3px rgba(115, 217, 194, .6); }
+.box input[type=text] { flex: 1; min-width: 0; font: inherit; border: 0; outline: 0; background: transparent;
+  color: var(--navy); padding: .7rem .8rem; }
+.row button, .box button { font: inherit; cursor: pointer; border: 0; border-radius: 999px;
+  padding: .85rem 1.7rem; background: var(--mint); color: var(--navy); font-weight: 500; }
+.row button { padding: .95rem 1.8rem; }
+.row button:hover, .box button:hover { background: var(--teal); color: var(--ice); }
+.attach { width: 2.7rem; height: 2.7rem; border-radius: 50%; display: grid; place-items: center;
+  cursor: pointer; color: var(--cobalt); flex: none; transition: background .2s; }
+.attach:hover { background: rgba(23, 78, 166, .12); }
+button:disabled, .upload.busy, .attach.busy { opacity: .5; pointer-events: none; }
+#status { min-height: 1.6rem; margin-top: 1.6rem; color: var(--mint); font-weight: 300; }
+.err { color: #ffd9d9 !important; }
+.thinking::after { content: ""; display: inline-block; width: 1.2em; text-align: left; animation: dots 1.4s steps(4, end) infinite; }
+
+/* Chat page: the box sits under the floating text, then moves to the bottom after the first message */
+#hero { text-align: center; margin-top: 20vh; }
+#askForm { display: flex; justify-content: center; margin-top: 2.6rem; }
+body.talking #chat.on { padding-bottom: 7rem; }
+body.talking #askForm { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; padding: 1.2rem 1.5rem 1.6rem; }
+body.talking #log { padding-top: 1rem; }
+.q { background: var(--ice); color: var(--navy); border-radius: 22px 22px 4px 22px; padding: .8rem 1.2rem;
+  margin: 2rem 0 .9rem auto; width: fit-content; max-width: 85%; animation: fade .5s ease both; }
+.a { background: rgba(229, 255, 245, .12); border: 1px solid rgba(229, 255, 245, .3); backdrop-filter: blur(10px);
+  border-radius: 22px 22px 22px 4px; padding: 1rem 1.3rem; white-space: pre-wrap; line-height: 1.6;
+  animation: fade .5s ease both; }
+.meta { color: var(--mint); font-size: .95rem; font-weight: 300; margin: .5rem .4rem 0; }
+.meta:empty { display: none; }
+
+@media (prefers-reduced-motion: reduce) { .float, .view.on { animation: none; } .bg { transition: none; } }
+</style>
+</head>
+<body>
+<div class="bg bg-a"></div>
+<div class="bg bg-b"></div>
+<main>
+  <section id="start" class="view on">
+    <h1 class="float">Chat with your documents</h1>
+    <p class="lead">Upload a PDF or paste a link.</p>
+    <p class="how">Powered by Ollama - Private, offline and free. Everything stays on your computer.</p>
+    <label class="upload" for="file">Upload PDF</label>
+    <input type="file" id="file" accept="application/pdf" multiple hidden>
+    <p class="or">or</p>
+    <form class="row" id="pasteForm">
+      <input id="paste" placeholder="Paste a link" autocomplete="off">
+      <button id="pasteSend">Send</button>
+    </form>
+    <p id="status"></p>
+  </section>
+
+  <section id="chat" class="view">
+    <div id="hero"><h1 class="float">Ask me anything</h1><p class="sub" id="ready"></p></div>
+    <div id="log"></div>
+    <form id="askForm">
+      <div class="box">
+        <label class="attach" for="file2" title="Upload a PDF">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>
+        </label>
+        <input type="file" id="file2" accept="application/pdf" multiple hidden>
+        <input type="text" id="q" placeholder="Ask a question, or paste a link" autocomplete="off">
+        <button id="askSend">Send</button>
+      </div>
+    </form>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const isUrl = t => /^https?:\/\/\S+$/i.test(t);
+const scrollDown = () => window.scrollTo({ top: document.body.scrollHeight });
+
+function showView(name) {
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === name));
+  document.body.classList.toggle("chat-mode", name === "chat");
+}
+
+function setBusy(on) {
+  document.querySelectorAll(".upload, .attach").forEach(e => e.classList.toggle("busy", on));
+  $("pasteSend").disabled = on;
+  $("askSend").disabled = on;
+}
+
+function addNote() {
+  const p = document.createElement("p");
+  p.className = "meta";
+  $("log").append(p);
+  return p;
+}
+
+// Loads a new document. On the start page it opens the chat; in the chat it just swaps the document.
+async function loadDocument(formData) {
+  const inChat = document.body.classList.contains("chat-mode");
+  const out = inChat ? addNote() : $("status");
+  const base = inChat ? "meta " : "";
+  out.className = base + "thinking";
+  out.textContent = "Thinking";
+  scrollDown();
+  setBusy(true);
+  try {
+    const res = await fetch("/load", { method: "POST", body: formData });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    if (inChat) {
+      out.className = "meta";
+      out.textContent = "Your new document is ready. Ask me anything about it.";
+      scrollDown();
+    } else {
+      out.className = "";
+      out.textContent = "";
+      $("ready").textContent = "Your document is ready.";
+      showView("chat");
+      $("q").focus();
+    }
+  } catch (err) {
+    out.className = base + "err";
+    out.textContent = err.message;
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function sendQuestion(question) {
+  showView("chat");
+  document.body.classList.add("talking");
+  $("hero").style.display = "none";
+
+  const q = document.createElement("div"); q.className = "q"; q.textContent = question;
+  const a = document.createElement("div"); a.className = "a"; a.style.display = "none";
+  const meta = document.createElement("p"); meta.className = "meta thinking"; meta.textContent = "Thinking";
+  $("log").append(q, a, meta);
+  scrollDown();
+
+  try {
+    const res = await fetch("/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question }) });
+    if (!res.ok) throw new Error((await res.json()).error);
+    const reader = res.body.getReader(), decoder = new TextDecoder();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (a.style.display === "none") { a.style.display = "block"; meta.className = "meta"; meta.textContent = ""; }
+      a.textContent += decoder.decode(value, { stream: true });
+      scrollDown();
+    }
+    meta.className = "meta"; meta.textContent = "";
+  } catch (err) {
+    meta.className = "meta err";
+    meta.textContent = "Something went wrong: " + err.message;
+  }
+}
+
+function sendLink(url) {
+  const fd = new FormData();
+  fd.append("text", url);
+  loadDocument(fd);
+}
+
+// Both upload buttons (start page and inside the chat box) do the same thing.
+["file", "file2"].forEach(id => {
+  $(id).onchange = () => {
+    const input = $(id);
+    if (!input.files.length) return;
+    const fd = new FormData();
+    for (const f of input.files) fd.append("files", f);
+    input.value = "";
+    loadDocument(fd);
+  };
+});
+
+$("pasteForm").onsubmit = e => {
+  e.preventDefault();
+  const text = $("paste").value.trim();
+  if (!text) return;
+  if (isUrl(text)) { sendLink(text); return; }
+  $("paste").value = "";
+  sendQuestion(text);
+};
+
+$("askForm").onsubmit = e => {
+  e.preventDefault();
+  const text = $("q").value.trim();
+  if (!text) return;
+  $("q").value = "";
+  if (isUrl(text)) sendLink(text); else sendQuestion(text);
+};
+</script>
+</body>
+</html>

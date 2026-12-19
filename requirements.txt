@@ -1,0 +1,7 @@
+ollama
+streamlit
+pypdf
+requests
+beautifulsoup4
+numpy
+flask
